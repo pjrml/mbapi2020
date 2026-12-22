@@ -11,6 +11,7 @@ from awesomeversion import AwesomeVersion
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import __version__ as HAVERSION
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.entity_platform import async_get_platforms
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
@@ -66,6 +67,8 @@ class MBAPI2020DataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             try:
                 for vin in self.client.cars:
                     await self.client.update_poll_states(vin)
+            except ConfigEntryAuthFailed:
+                raise  # the DataUpdateCoordinator stops polling and starts the reauth flow
             except Exception as err:
                 raise MbapiError from err
 

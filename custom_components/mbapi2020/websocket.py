@@ -536,6 +536,10 @@ class Websocket:
                 self.connection_state = STATE_RECONNECTING
                 await asyncio.sleep(retry_in)
                 retry_in = 10 * self.ws_connect_retry_counter * self.ws_connect_retry_counter
+            except MBAuthError as error:
+                # Every retry would be rejected as well; the reauth flow reloads the entry when it is done.
+                self._LOGGER.error("Authentication rejected, waiting for the reauthentication: %s", error)
+                self._stop_for_reauth()
             except Exception as error:  # noqa: BLE001 - the reconnect backoff catch-all; every error type
                 # must reach the sleep and retry, not escape the loop
                 self._LOGGER.error("Other error: %s (%s)", error, type(error).__name__)
@@ -543,6 +547,15 @@ class Websocket:
                 await asyncio.sleep(retry_in)
                 retry_in = retry_in * 2 if retry_in < 120 else 120
                 self.ws_connect_retry_counter += 1
+
+    def _stop_for_reauth(self) -> None:
+        """End the connection loops, disarm everything that would reconnect and start the reauth flow."""
+        self.is_stopping = True
+        self.connection_state = "closed"
+        for watchdog in (self._watchdog, self._pingwatchdog, self._reconnectwatchdog, self.component_reload_watcher):
+            watchdog.cancel(graceful=True)
+        if config_entry := getattr(self.oauth, "_config_entry", None):
+            config_entry.async_start_reauth(self._hass)
 
     async def _websocket_handler(self, session: ClientSession, **kwargs):
         websocket_url = helper.Websocket_url(self._region)

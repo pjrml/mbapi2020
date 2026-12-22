@@ -31,7 +31,7 @@ Status: `fixed` = patched on `chezmoi` with a test; `open` = not patched yet; `n
 | S2 | medium | `webapi.py` request error log | Full VIN in the request URL logged at ERROR | fixed |
 | S3 | low | `oauth.py` login result log, `diagnostics.py` (`excluded_cars`) | Unexpected login result logged whole; `excluded_cars` (VINs) not redacted in diagnostics | fixed |
 | S4 | low | `.github/workflows` | Unpinned actions, no `permissions` block | open |
-| B1 | high | `oauth.py` `async_refresh_access_token`, `websocket.py`, `coordinator.py` | A rejected refresh token is swallowed and retried forever (every ~120 s / 180 s); reauth never starts | open |
+| B1 | high | `oauth.py` `async_refresh_access_token`, `websocket.py`, `coordinator.py` | A rejected refresh token is swallowed and retried forever (every ~120 s / 180 s); reauth never starts | fixed |
 | B2 | high | `websocket.py` `_start_websocket_handler` | No delay before reconnecting after a server-side close: tight handshake loop | open |
 | B3 | high | `webapi.py` `_request`, `__init__.py` setup | A 4xx (429/401) at start-up returns the error JSON as data: "no cars" -> permanent `ConfigEntryError`; same flaw drops command capabilities | open |
 | B4 | high | `lock.py`, `binary_sensor.py`, `client.py` | Missing/invalid value becomes 0: lock shows "unlocked", windows "open", charge flap "open" | open |

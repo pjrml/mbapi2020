@@ -82,6 +82,8 @@ class Oauth:
         self.token = None
         self._sessionid = ""
         self._get_token_lock = asyncio.Lock()
+        # Refresh token the server rejected for good; it must not be posted again.
+        self._rejected_refresh_token: str | None = None
         self._device_guid: str = (config_entry.data.get("device_guid") if config_entry else None) or str(uuid.uuid4())
 
         if region == REGION_CHINA:
@@ -523,7 +525,7 @@ class Oauth:
                 raise invalid_username from err
             raise
 
-    async def async_refresh_access_token(self, refresh_token: str, is_retry: bool = False):
+    async def async_refresh_access_token(self, refresh_token: str):
         """Refresh the access token."""
         _LOGGER.info("Start async_refresh_access_token() with refresh_token")
 
@@ -548,12 +550,8 @@ class Oauth:
             token_info = await self._async_request(method="post", url=url, data=data, headers=headers)
 
         except MBAuthError:
-            if is_retry:
-                if self._config_entry and self._config_entry.data:
-                    new_config_entry_data = deepcopy(dict(self._config_entry.data))
-                    new_config_entry_data.pop("token", None)
-                    self._hass.config_entries.async_update_entry(self._config_entry, data=new_config_entry_data)
-                raise
+            self._rejected_refresh_token = refresh_token
+            raise
 
         if token_info is not None:
             if "refresh_token" not in token_info:
@@ -587,7 +585,10 @@ class Oauth:
                         _LOGGER.warning("Refresh token is missing - reauth required")
                         return None
 
-                    token_info = await self.async_refresh_access_token(token_info["refresh_token"], is_retry=False)
+                    if token_info["refresh_token"] == self._rejected_refresh_token:
+                        raise MBAuthError("The refresh token was rejected - reauth required")
+
+                    token_info = await self.async_refresh_access_token(token_info["refresh_token"])
 
         self.token = token_info
         return token_info
