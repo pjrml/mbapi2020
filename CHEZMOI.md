@@ -8,6 +8,10 @@ Fork of `ReneNulschDE/mbapi2020` kept by `pjrml`. Purpose: a **read-only** view 
 - Branch `master` mirrors upstream tags (fast-forward only). Branch `chezmoi` = upstream tag + our patches.
 - Our releases are tagged `v<upstream>-chezmoi.<n>` from `chezmoi`, with a GitHub release that carries
   `mbapi2020.zip` (`hacs.json` sets `zip_release`, a tag alone is not installable).
+- Install (owner decision 2026-12-22): manual copy, no Marketplace / HACS (a custom repository there needs a
+  GitHub account connected inside HA). Download the release `mbapi2020.zip`, check its sha256, unzip to
+  `/config/custom_components/mbapi2020/`, restart Core. Build the asset with
+  `git archive --format=zip -o mbapi2020.zip <tag>:custom_components/mbapi2020`.
 - Upstream sync: fetch the new upstream tag, review the diff, fast-forward `master`, rebase `chezmoi`, run the
   tests, tag.
 - The account used is a dedicated Mercedes me account invited to the car, **no PIN stored in HA**.
