@@ -28,7 +28,7 @@ from .const import (
     WIDGET_ANDROID_OS_VERSION,
     WIDGET_VEHICLEATTRIBUTES_USECASE,
 )
-from .errors import MbapiError, MBAuthError
+from .errors import MbapiError, MBAuthError, RequestError
 from .helper import LogHelper as loghelper, UrlHelper as helper
 from .oauth import Oauth
 from .proto import vehicle_events_pb2
@@ -68,11 +68,13 @@ class WebApi:
         ignore_errors: bool = False,
         return_as_json: bool = True,
         os_profile: tuple[str, str] | None = None,
+        raise_client_errors: bool = False,
         **kwargs,
     ):
         """Make a request against the API.
 
         os_profile overrides ris-os-name and ris-os-version, as (name, version).
+        A 4xx answer returns its error body like data, unless raise_client_errors turns it into a RequestError.
         """
 
         url = f"{helper.Rest_url(self._region)}{endpoint}"
@@ -124,6 +126,8 @@ class WebApi:
                 async with self._session.request(method, url, **kwargs) as resp:
                     if 400 <= resp.status < 500:
                         await self._log_error_response(url, resp, ignore_errors)
+                        if raise_client_errors:
+                            raise RequestError(resp.status)
                     else:
                         resp.raise_for_status()
 
@@ -138,6 +142,8 @@ class WebApi:
                 raise ClientError from err
 
             return []
+        except RequestError:
+            raise
         except Exception:  # noqa: BLE001 - deliberate catch-all: this parses arbitrary
             # API responses, so an unexpected TypeError/KeyError from a
             # malformed payload degrades to a None return rather than tearing
@@ -172,15 +178,15 @@ class WebApi:
 
     async def get_user_info(self):
         """Get all devices associated with an API key."""
-        return await self._request("get", "/v2/vehicles")
+        return await self._request("get", "/v2/vehicles", raise_client_errors=True)
 
     async def get_car_capabilities(self, vin: str):
         """Get all car capabilities associated with an vin."""
-        return await self._request("get", f"/v1/vehicle/{vin}/capabilities")
+        return await self._request("get", f"/v1/vehicle/{vin}/capabilities", raise_client_errors=True)
 
     async def get_car_capabilities_commands(self, vin: str):
         """Get all car capabilities associated with an vin."""
-        return await self._request("get", f"/v1/vehicle/{vin}/capabilities/commands")
+        return await self._request("get", f"/v1/vehicle/{vin}/capabilities/commands", raise_client_errors=True)
 
     async def get_car_rcp_supported_settings(self, vin: str):
         """Get all supported car rcp options associated."""

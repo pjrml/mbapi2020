@@ -33,7 +33,7 @@ Status: `fixed` = patched on `chezmoi` with a test; `open` = not patched yet; `n
 | S4 | low | `.github/workflows` | Unpinned actions, no `permissions` block | open |
 | B1 | high | `oauth.py` `async_refresh_access_token`, `websocket.py`, `coordinator.py` | A rejected refresh token is swallowed and retried forever (every ~120 s / 180 s); reauth never starts | fixed |
 | B2 | high | `websocket.py` `_start_websocket_handler` | No delay before reconnecting after a server-side close: tight handshake loop | fixed |
-| B3 | high | `webapi.py` `_request`, `__init__.py` setup | A 4xx (429/401) at start-up returns the error JSON as data: "no cars" -> permanent `ConfigEntryError`; same flaw drops command capabilities | open |
+| B3 | high | `webapi.py` `_request`, `__init__.py` setup | A 4xx (429/401) at start-up returns the error JSON as data: "no cars" -> permanent `ConfigEntryError`; same flaw drops command capabilities | fixed |
 | B4 | high | `lock.py`, `binary_sensor.py`, `client.py` | Missing/invalid value becomes 0: lock shows "unlocked", windows "open", charge flap "open" | open |
 | B5 | medium | `websocket.py` 429 handling | Re-login and reload safeguards live on an instance replaced by each reload; a long block can repeat password logins (lockout risk) | open |
 | B6 | medium | `client.py` geofencing poll, `coordinator.py` | An error dict from the geofencing endpoint raises `KeyError` on every poll: all entities unavailable | open |

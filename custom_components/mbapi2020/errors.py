@@ -14,7 +14,12 @@ class WebsocketError(MbapiError):
 
 
 class RequestError(MbapiError):
-    """Define an error related to generic websocket errors."""
+    """The REST API answered with a client error (HTTP 4xx)."""
+
+    def __init__(self, status: int) -> None:
+        """Keep the HTTP status, so callers can tell a rejected login from a throttled request."""
+        super().__init__(f"HTTP {status}")
+        self.status = status
 
 
 class MBAuthError(ConfigEntryAuthFailed):

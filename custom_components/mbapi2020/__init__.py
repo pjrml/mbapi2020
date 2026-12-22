@@ -6,6 +6,7 @@ import asyncio
 from collections.abc import Callable, Coroutine, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from http import HTTPStatus
 import time
 from typing import Any
 
@@ -29,7 +30,7 @@ from custom_components.mbapi2020.const import (
     SensorConfigFields as scf,
 )
 from custom_components.mbapi2020.coordinator import MBAPI2020DataUpdateCoordinator
-from custom_components.mbapi2020.errors import MBAuthTemporaryError, WebsocketError
+from custom_components.mbapi2020.errors import MBAuthTemporaryError, RequestError, WebsocketError
 from custom_components.mbapi2020.helper import LogHelper as loghelper
 from custom_components.mbapi2020.repairs import (
     assigned_vins,
@@ -115,7 +116,7 @@ async def _setup_car(
             features.update(car_capabilities["features"])
         if car_capabilities and "vehicle" in car_capabilities:
             vehicle_information = car_capabilities["vehicle"]
-    except aiohttp.ClientError:
+    except (aiohttp.ClientError, RequestError):
         # For some cars a HTTP401 is raised when asking for capabilities, see github issue #83
         LOGGER.info(
             "Car Capabilities not available for the car with VIN %s.",
@@ -131,7 +132,7 @@ async def _setup_car(
             True,
         )
         features.update(command_capability_features(capabilities))
-    except aiohttp.ClientError:
+    except (aiohttp.ClientError, RequestError):
         # For some cars a HTTP401 is raised when asking for capabilities, see github issue #83
         # We just ignore the capabilities
         LOGGER.info(
@@ -245,6 +246,12 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry):
 
     except aiohttp.ClientError as err:
         LOGGER.warning("Can't connect to MB APIs; Retrying in background: %s", err)
+        raise ConfigEntryNotReady from err
+    except RequestError as err:
+        # No vehicle list is not an account without vehicles: that one fails for good above.
+        if err.status == HTTPStatus.UNAUTHORIZED:
+            raise ConfigEntryAuthFailed(f"The vehicle list was refused: {err}") from err
+        LOGGER.warning("The vehicle list request failed: %s; Retrying in background", err)
         raise ConfigEntryNotReady from err
     except WebsocketError as err:
         LOGGER.error("Websocket error: %s", err)
