@@ -1530,7 +1530,7 @@ class Client:
         value = self._get_car_values_handle_generic(car_detail, class_instance, option, update, vin)
         if value:
             vin = car_detail.get("vin")
-            self.ignition_states[vin] = value.value == "4"
+            self.ignition_states[vin] = str(value.value) == "4"  # text in VEP, int in VSU messages
             if vin in self.excluded_cars:
                 self.ignition_states[vin] = False
 
