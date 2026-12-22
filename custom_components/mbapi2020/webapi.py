@@ -159,6 +159,7 @@ class WebApi:
         except (json.JSONDecodeError, KeyError, TypeError):
             error_message = f"Error requesting: {url} - {resp.status} - 0 - {error}"
 
+        error_message = loghelper.Mask_VINs_in_text(error_message)
         LOGGER.error(error_message) if not ignore_errors else LOGGER.info(error_message)
 
     async def get_config(self):

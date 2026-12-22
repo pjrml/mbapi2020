@@ -28,7 +28,7 @@ Status: `fixed` = patched on `chezmoi` with a test; `open` = not patched yet; `n
 | ID | Severity | Where | Defect | Status |
 |---|---|---|---|---|
 | S1 | high | `services.py`, `const.py` platforms, `client.py` `execute_car_command`, `webapi.py` send route | Car commands work without a PIN (lock, engine stop, horn/lights, preclimate, close windows, charge config, send route) and cannot be switched off | fixed |
-| S2 | medium | `webapi.py` request error log | Full VIN in the request URL logged at ERROR | open |
+| S2 | medium | `webapi.py` request error log | Full VIN in the request URL logged at ERROR | fixed |
 | S3 | low | `oauth.py` login result log, `diagnostics.py` (`excluded_cars`) | Unexpected login result logged whole; `excluded_cars` (VINs) not redacted in diagnostics | open |
 | S4 | low | `.github/workflows` | Unpinned actions, no `permissions` block | open |
 | B1 | high | `oauth.py` `async_refresh_access_token`, `websocket.py`, `coordinator.py` | A rejected refresh token is swallowed and retried forever (every ~120 s / 180 s); reauth never starts | open |

@@ -11,6 +11,7 @@ import inspect
 import json
 import logging
 import math
+import re
 
 from .const import (
     JSON_EXPORT_IGNORED_KEYS,
@@ -56,6 +57,11 @@ class LogHelper:
         if len(vin) == VIN_LENGTH:
             return vin[:-VIN_SERIAL_LENGTH] + "X" * VIN_SERIAL_LENGTH
         return "X" * len(vin)
+
+    @staticmethod
+    def Mask_VINs_in_text(text: str) -> str:
+        """Return the text (an URL, an error body) with every VIN in it masked for logging."""
+        return re.sub(rf"\b[A-Z0-9]{{{VIN_LENGTH}}}\b", lambda match: LogHelper.Mask_VIN(match.group(0)), text)
 
     @staticmethod
     def Mask_email(email: str) -> str:
