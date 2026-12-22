@@ -19,7 +19,8 @@ No backdoor, telemetry, disabled TLS verification, `eval`/`exec`, `pickle` or `s
 Outbound hosts (Europe): `id.mercedes-benz.com`, `bff/widget/websocket.emea-prod.mobilesdk.mercedes-benz.com`,
 and `itunes.apple.com` (app version string only, when the Mercedes config demands an app update).
 Password and tokens are stored in the HA config entry in clear text (normal HA storage; in backups too).
-`manifest.json` says 0.47.0 at tag v0.46.1 (premature bump upstream; the release workflow overwrites it).
+`manifest.json` says 0.47.0 at upstream tag v0.46.1 (premature bump upstream); on `chezmoi` we set it to our
+release version (`0.46.1-chezmoi.1`) in the commit that gets tagged.
 
 ### Findings
 
