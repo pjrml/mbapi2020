@@ -11,6 +11,7 @@ import time
 import uuid
 
 from aiohttp import ClientSession, WSMsgType, WSServerHandshakeError, client_exceptions
+from google.protobuf.message import DecodeError
 
 from custom_components.mbapi2020.app_version import AppVersionManager
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
@@ -451,8 +452,9 @@ class Websocket:
                 try:
                     message = vehicle_events_pb2.PushMessage()
                     message.ParseFromString(data)
-                except TypeError as err:
-                    self._LOGGER.error("could not decode data (%s) from websocket: %s", data, err)
+                except (TypeError, DecodeError) as err:
+                    self._LOGGER.error("could not decode %s bytes of data from websocket: %s", len(data), err)
+                    self._LOGGER.debug("undecodable data: %s", data)
                     self._queue.task_done()
                     continue
 
