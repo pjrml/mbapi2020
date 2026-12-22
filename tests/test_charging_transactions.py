@@ -12,6 +12,10 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import AsyncMock
+
+from aiohttp import ClientError
+import pytest
 
 from custom_components.mbapi2020.car import Car
 from custom_components.mbapi2020.charging_transactions import (
@@ -27,6 +31,7 @@ from custom_components.mbapi2020.const import (
     CHARGING_TRANSACTIONS_RETRY_INTERVAL,
     CHARGING_TRANSACTIONS_UPDATE_INTERVAL,
 )
+from custom_components.mbapi2020.errors import MBAuthError, MBAuthTemporaryError
 from custom_components.mbapi2020.sensor import (
     CHARGING_COST_TOTAL,
     CHARGING_ENERGY_TOTAL,
@@ -279,6 +284,35 @@ def test_a_failed_read_keeps_the_sessions_that_were_known() -> None:
     asyncio.run(store.async_update(NOW + CHARGING_TRANSACTIONS_UPDATE_INTERVAL))
 
     assert len(store.sessions_for(SYNTH_VIN)) == 3
+
+
+@pytest.mark.parametrize("error", [MBAuthTemporaryError("HTTP 503"), ClientError(), TimeoutError()])
+@pytest.mark.parametrize("method", ["get_charging_transactions", "get_user_transactions"])
+def test_a_temporary_error_keeps_the_sessions_and_waits_for_the_next_interval(error: Exception, method: str) -> None:
+    """An error here would fail the coordinator update and make every entity unavailable."""
+    transactions = [_user_transaction("2026-12-03T23:06:00Z", "2026-12-04T10:11:00Z", SYNTH_VIN)]
+    webapi = FakeWebApi({(2026, 11): _month(None), (2026, 12): DECEMBER}, {"transactions": transactions})
+    store = _store(webapi, vins=(SYNTH_VIN, OTHER_VIN))
+    assert asyncio.run(store.async_update(NOW)) is True
+
+    failing = AsyncMock(side_effect=error)
+    setattr(webapi, method, failing)
+    later = NOW + CHARGING_TRANSACTIONS_UPDATE_INTERVAL
+    assert asyncio.run(store.async_update(later)) is False
+    calls = failing.await_count
+    assert asyncio.run(store.async_update(later + timedelta(minutes=3))) is False
+
+    assert failing.await_count == calls
+    assert len(store.sessions_for(SYNTH_VIN)) == 1
+
+
+def test_a_rejected_login_reaches_the_coordinator() -> None:
+    """Home Assistant starts the reauth flow on it; swallowed, nobody would hear of it here."""
+    webapi = FakeWebApi({})
+    webapi.get_charging_transactions = AsyncMock(side_effect=MBAuthError("rejected"))
+
+    with pytest.raises(MBAuthError):
+        asyncio.run(_store(webapi).async_update(NOW))
 
 
 def test_with_two_cars_a_session_goes_to_the_car_the_second_list_names() -> None:

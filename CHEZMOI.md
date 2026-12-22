@@ -37,7 +37,7 @@ Status: `fixed` = patched on `chezmoi` with a test; `open` = not patched yet; `n
 | B4 | high | `lock.py`, `binary_sensor.py`, `client.py` | Missing/invalid value becomes 0: lock shows "unlocked", windows "open", charge flap "open" | fixed |
 | B5 | medium | `websocket.py` 429 handling | Re-login and reload safeguards live on an instance replaced by each reload; a long block can repeat password logins (lockout risk) | fixed |
 | B6 | medium | `client.py` geofencing poll, `coordinator.py` | An error dict from the geofencing endpoint raises `KeyError` on every poll: all entities unavailable | fixed |
-| B7 | medium | `charging_transactions.py`, `coordinator.py` | Temporary auth / network errors in the charging-sessions poll fail the whole coordinator update (regression from #525) | open |
+| B7 | medium | `charging_transactions.py`, `coordinator.py` | Temporary auth / network errors in the charging-sessions poll fail the whole coordinator update (regression from #525) | fixed |
 | B8 | medium | `client.py` ignition check | VSU messages give int `4`, code compares with `"4"`: ignition never seen as on | open |
 | B9 | medium | `client.py`, `vsu_helper.py` end of charge | proto3 omits zeros: Monday (0) and 00:00 (0) keep the previous value, wrong end-of-charge time | open |
 | B10 | low | `websocket.py` queue handler | protobuf `DecodeError` is not caught: one bad frame stops message processing until reconnect | open |

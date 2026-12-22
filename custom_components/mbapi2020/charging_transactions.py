@@ -19,6 +19,8 @@ from datetime import datetime, timedelta
 import logging
 from typing import TYPE_CHECKING, Any
 
+from aiohttp import ClientError
+
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -26,7 +28,7 @@ from .const import (
     CHARGING_TRANSACTIONS_RETRY_INTERVAL,
     CHARGING_TRANSACTIONS_UPDATE_INTERVAL,
 )
-from .errors import MBAuthError
+from .errors import MBAuthTemporaryError
 from .helper import LogHelper as loghelper
 
 if TYPE_CHECKING:
@@ -204,9 +206,8 @@ class ChargingTransactions:
             payloads = await asyncio.gather(
                 *(self._client.webapi.get_charging_transactions(year, month) for year, month in months_to_fetch(now))
             )
-        except MBAuthError:
-            LOGGER.debug("Charging sessions not fetched, no valid token")
-            return False
+        except (MBAuthTemporaryError, ClientError, TimeoutError) as err:
+            return self._postpone(now, err)
 
         # The current month is the last one requested: it decides whether the
         # account offers the list at all.
@@ -223,9 +224,21 @@ class ChargingTransactions:
         self._next_update = now + CHARGING_TRANSACTIONS_UPDATE_INTERVAL
 
         sessions = [session for payload in payloads for session in parse_sessions(payload)]
-        self._sessions = await self._async_assign(sessions)
+        try:
+            self._sessions = await self._async_assign(sessions)
+        except (MBAuthTemporaryError, ClientError, TimeoutError) as err:
+            return self._postpone(now, err)
         self._loaded = True
         return True
+
+    def _postpone(self, now: datetime, err: Exception) -> bool:
+        """Keep the known sessions after a temporary error and try again in the next interval.
+
+        Only a rejected login (MBAuthError) goes on to the coordinator, where it starts the reauth flow.
+        """
+        LOGGER.debug("Charging sessions not fetched: %r", err)
+        self._next_update = now + CHARGING_TRANSACTIONS_UPDATE_INTERVAL
+        return False
 
     def _vin_aliases(self) -> dict[str, str]:
         """Map every identifier a car is known by to the key it has in client.cars."""
@@ -249,10 +262,7 @@ class ChargingTransactions:
             assigned[cars[0]] = [replace(session, vin=cars[0]) for session in sessions]
             return assigned
 
-        try:
-            index = parse_vin_index(await self._client.webapi.get_user_transactions())
-        except MBAuthError:
-            index = {}
+        index = parse_vin_index(await self._client.webapi.get_user_transactions())
         aliases = self._vin_aliases()
 
         unassigned = 0
