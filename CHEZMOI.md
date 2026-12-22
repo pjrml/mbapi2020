@@ -39,7 +39,7 @@ Status: `fixed` = patched on `chezmoi` with a test; `open` = not patched yet; `n
 | B6 | medium | `client.py` geofencing poll, `coordinator.py` | An error dict from the geofencing endpoint raises `KeyError` on every poll: all entities unavailable | fixed |
 | B7 | medium | `charging_transactions.py`, `coordinator.py` | Temporary auth / network errors in the charging-sessions poll fail the whole coordinator update (regression from #525) | fixed |
 | B8 | medium | `client.py` ignition check | VSU messages give int `4`, code compares with `"4"`: ignition never seen as on | fixed |
-| B9 | medium | `client.py`, `vsu_helper.py` end of charge | proto3 omits zeros: Monday (0) and 00:00 (0) keep the previous value, wrong end-of-charge time | open |
+| B9 | medium | `client.py`, `vsu_helper.py` end of charge | proto3 omits zeros: Monday (0) and 00:00 (0) keep the previous value, wrong end-of-charge time | fixed |
 | B10 | low | `websocket.py` queue handler | protobuf `DecodeError` is not caught: one bad frame stops message processing until reconnect | open |
 
 Not verified: whether Mercedes enforces the PIN server-side; which commands this car supports.

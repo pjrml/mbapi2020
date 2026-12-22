@@ -73,7 +73,7 @@ _VSU_STATUS_TO_LEGACY: dict[str, str | int] = {
 # Some VSU attributes are enum/bool protobuf fields whose default value is
 # omitted by MessageToJson (proto3 semantics). Preserve the legacy behaviour by
 # synthesizing an explicit inactive/off value when the attribute is present with
-# metadata but without a JSON ``value`` field.
+# metadata but without a JSON ``value`` field, unless its status says there is no value.
 _VSU_DEFAULT_OMITTED_VALUES: dict[str, bool | int] = {
     "precondNow": 0,
     "precondActive": False,
@@ -105,6 +105,9 @@ _VSU_DEFAULT_OMITTED_VALUES: dict[str, bool | int] = {
     "hvBatteryPrecondAvailability": 0,
     "hvBatteryPrecondDuration": 0,
     "hybridWarnings": 0,
+    # Midnight and Monday
+    "endofchargetime": 0,
+    "endofChargeTimeWeekday": 0,
 }
 
 # Attributes whose ``value`` is a google.protobuf.Timestamp. MessageToJson
@@ -265,7 +268,7 @@ def _normalize_attribute(key: str, vsu_attr: dict[str, Any]) -> tuple[str, dict[
         legacy["display_value"] = display_value
 
     raw_value = vsu_attr.get("value")
-    if raw_value is None and metadata and legacy_key in _VSU_DEFAULT_OMITTED_VALUES:
+    if raw_value is None and metadata and not status and legacy_key in _VSU_DEFAULT_OMITTED_VALUES:
         raw_value = _VSU_DEFAULT_OMITTED_VALUES[legacy_key]
 
     _normalize_value(legacy_key, raw_value, legacy)

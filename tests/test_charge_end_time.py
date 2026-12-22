@@ -18,6 +18,7 @@ import logging
 import pytest
 
 from custom_components.mbapi2020.client import Client
+from custom_components.mbapi2020.proto import vehicle_events_pb2
 from homeassistant.const import STATE_UNKNOWN
 
 from .conftest import make_client
@@ -162,3 +163,55 @@ def test_a_valid_legacy_attribute_without_value_keeps_the_state(caplog: pytest.L
     assert (_end_of_charge(client).value.hour, _end_of_charge(client).value.minute) == (18, 30)
     assert not [record for record in caplog.records if record.levelno >= logging.WARNING]
     assert any("endofChargeTime value is None" in record.getMessage() for record in caplog.records)
+
+
+# VSU leaves a value of 0 out of the message: Monday and midnight arrive as an
+# attribute with metadata only.
+
+VALID, NOT_RECEIVED, INVALID = 0, 1, 3
+
+
+def _vsu_end_of_charge(minutes: int | None, weekday: int | None, status: int = VALID):
+    """Build a partial update; None leaves the attribute out, unlike 0, which proto3 drops only as a value."""
+    message = vehicle_events_pb2.PushMessage()
+    update = message.vehicle_status_updates.vehicle_status_updates[SYNTH_VIN]
+    update.fin_or_vin = SYNTH_VIN
+    update.rangeelectric.value = 263
+    for attribute, value in ((update.endofchargetime, minutes), (update.endof_charge_time_weekday, weekday)):
+        if value is not None:
+            attribute.metadata.timestamp.seconds = 1791895944
+            attribute.metadata.status = status
+            attribute.value = value
+    return message
+
+
+SUNDAY_EVENING = _vsu_end_of_charge(23 * 60 + 30, 6)
+
+
+@pytest.mark.parametrize(
+    ("minutes", "weekday", "expected"),
+    [(5 * 60, 0, (0, 5, 0)), (0, 0, (0, 0, 0)), (0, 3, (3, 0, 0)), (5 * 60 + 15, 4, (4, 5, 15))],
+)
+def test_a_charge_that_ends_on_monday_or_at_midnight(minutes: int, weekday: int, expected: tuple) -> None:
+    """The 0 replaces the previous weekday and time instead of keeping them."""
+    end = _end_of_charge(_client_with(SUNDAY_EVENING, _vsu_end_of_charge(minutes, weekday))).value
+
+    assert (end.weekday(), end.hour, end.minute) == expected
+
+
+def test_an_attribute_that_is_not_in_the_update_gets_no_zero() -> None:
+    """An update without the attributes keeps the end time, one without the weekday keeps the weekday."""
+    client = _client_with(SUNDAY_EVENING, _vsu_end_of_charge(None, None))
+    end = _end_of_charge(client).value
+    assert (end.weekday(), end.hour, end.minute) == (6, 23, 30)
+
+    end = _end_of_charge(_client_with(SUNDAY_EVENING, _vsu_end_of_charge(5 * 60, None))).value
+    assert (end.weekday(), end.hour, end.minute) == (6, 5, 0)
+
+
+@pytest.mark.parametrize("status", [NOT_RECEIVED, INVALID])
+def test_a_zero_is_only_added_to_a_valid_attribute(status: int) -> None:
+    """Without a running charge the attribute has no value either, and then it is not midnight."""
+    client = _client_with(SUNDAY_EVENING, _vsu_end_of_charge(0, 0, status))
+
+    assert _end_of_charge(client).display_value == STATE_UNKNOWN
