@@ -41,5 +41,22 @@ Status: `fixed` = patched on `chezmoi` with a test; `open` = not patched yet; `n
 | B8 | medium | `client.py` ignition check | VSU messages give int `4`, code compares with `"4"`: ignition never seen as on | fixed |
 | B9 | medium | `client.py`, `vsu_helper.py` end of charge | proto3 omits zeros: Monday (0) and 00:00 (0) keep the previous value, wrong end-of-charge time | fixed |
 | B10 | low | `websocket.py` queue handler | protobuf `DecodeError` is not caught: one bad frame stops message processing until reconnect | fixed |
+| B11 | medium | `websocket.py` 429 re-login | Any successful handshake resets the re-login attempts, so alternating success / 429 repeats password logins (lockout risk) | fixed (at most one password login per 30 min, `RELOGIN_MIN_INTERVAL`) |
+| B12 | medium | `websocket.py` handshake | A handshake 401/403 is retried without limit (10*n^2 s) and never refreshes the token or starts reauth | open |
+| B13 | low | `binary_sensor.py` windows | "Windows Closed" is on for airing (3) and running (4) | open |
+| B14 | low | `client.py` end of charge | Weekday "not set" (-1) is read as Sunday | open |
+| B15 | low | `client.py` geofencing poll | A temporary token error in the poll makes all entities unavailable for one cycle | open |
+
+Behaviour of the `chezmoi` build to know:
+
+- `READ_ONLY = True` in `const.py`: only the sensor, binary_sensor and device_tracker platforms load, no service is
+  registered, `Client.execute_car_command` and `WebApi.send_route_to_car` raise. Lock state: `sensor.*_lock` and
+  the deck-lid binary sensor. Writes that remain: login, token refresh, legal-consent POSTs and websocket
+  acknowledgements.
+- Invalid or missing values show as unknown instead of a default (B4): expect more "unknown" states.
+- B9: an idle car that sends a VALID 0 for the end of charge would show midnight; check on the real car.
+- A 400/401/403 on the `/v1/config` preflight counts as a rejected login (an upstream test requires it): a
+  gateway 403 would ask for a new login.
+- Tests: `pytest tests/` needs `homeassistant` installed (not in `requirements.txt`); 409 pass on HA 2026.12.3.
 
 Not verified: whether Mercedes enforces the PIN server-side; which commands this car supports.

@@ -48,6 +48,9 @@ STATE_CONNECTED = "connected"
 STATE_RECONNECTING = "reconnecting"
 INITIATE_RELOGIN_AFTER_429 = True
 MAX_RELOGIN_ATTEMPTS = 3
+# Least time between two password logins after a 429, whatever resets the attempts in between:
+# repeated password logins can get the account locked.
+RELOGIN_MIN_INTERVAL = 1800
 # hass.data key of the 429 limits per config entry. Not inside hass.data[DOMAIN], which
 # maps the entry ids to coordinators, and never cleared: a reload must not reset the limits.
 DATA_BLOCK_LIMITS = f"{DOMAIN}_block_limits"
@@ -147,11 +150,16 @@ class Websocket:
 
     def _get_block_limits(self) -> dict[str, float | None]:
         """Return the 429 limits of the config entry, shared by all its websocket instances."""
-        limits: dict[str, float | None] = {"relogin_attempts": 0, "last_backup_reload": None}
+        limits: dict[str, float | None] = {"relogin_attempts": 0, "last_backup_reload": None, "last_relogin": None}
         config_entry = getattr(self.oauth, "_config_entry", None)
         if config_entry is None:
             return limits
         return self._hass.data.setdefault(DATA_BLOCK_LIMITS, {}).setdefault(config_entry.entry_id, limits)
+
+    def _relogin_interval_passed(self) -> bool:
+        """Return True when the last password login after a 429 is long enough ago."""
+        last_relogin = self._block_limits.get("last_relogin")
+        return last_relogin is None or time.time() - last_relogin >= RELOGIN_MIN_INTERVAL
 
     @property
     def _relogin_429_attempts(self) -> int:
@@ -547,13 +555,18 @@ class Websocket:
                     if self._blocked_since_time is None:
                         self._blocked_since_time = time.time()
 
-                    if INITIATE_RELOGIN_AFTER_429 and self._relogin_429_attempts < MAX_RELOGIN_ATTEMPTS:
+                    if (
+                        INITIATE_RELOGIN_AFTER_429
+                        and self._relogin_429_attempts < MAX_RELOGIN_ATTEMPTS
+                        and self._relogin_interval_passed()
+                    ):
                         config_entry = getattr(self.oauth, "_config_entry", None)
                         if config_entry and "password" in config_entry.data:
                             password = config_entry.data["password"]
                             username = config_entry.data.get("username").strip()
                             if username and password and hasattr(self.oauth, "async_login_new"):
                                 self._LOGGER.info("429 detected: Trying relogin with stored password")
+                                self._block_limits["last_relogin"] = time.time()
                                 try:
                                     await self.oauth.async_login_new(username, password)
                                     self._LOGGER.info("Relogin successful after 429")

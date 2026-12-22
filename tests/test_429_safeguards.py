@@ -53,9 +53,12 @@ def _no_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
     ("login", "expected_logins"),
     [(AsyncMock(return_value={}), 1), (AsyncMock(side_effect=RuntimeError("refused")), MAX_RELOGIN_ATTEMPTS)],
 )
-def test_reloads_do_not_allow_new_password_logins(login: AsyncMock, expected_logins: int) -> None:
+def test_reloads_do_not_allow_new_password_logins(
+    login: AsyncMock, expected_logins: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """One success, or the maximum of failures, holds for the whole block."""
     login.reset_mock()
+    monkeypatch.setattr(websocket_module, "RELOGIN_MIN_INTERVAL", 0)
 
     async def run() -> None:
         reloads = Reloads(login)
@@ -110,3 +113,24 @@ def test_a_429_after_an_earlier_reconnect_is_a_block() -> None:
 
     assert socket.account_blocked is True
     socket._hass.config_entries.async_schedule_reload.assert_not_called()  # noqa: SLF001
+
+
+def test_a_connection_between_two_blocks_does_not_allow_a_new_password_login(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A handshake that succeeds resets the attempts; the time between two logins still holds."""
+    login = AsyncMock(return_value={})
+    now = [10_000.0]
+    monkeypatch.setattr(websocket_module.time, "time", lambda: now[0])
+
+    async def run() -> None:
+        reloads = Reloads(login)
+        for _ in range(5):
+            socket = await reloads.new_socket()
+            await reloads.blocked_connect(socket)
+            socket._relogin_429_attempts = 0  # noqa: SLF001 - what a successful handshake does
+            now[0] += 60
+        now[0] += websocket_module.RELOGIN_MIN_INTERVAL
+        await reloads.blocked_connect(await reloads.new_socket())
+
+    asyncio.run(run())
+
+    assert login.await_count == 2
