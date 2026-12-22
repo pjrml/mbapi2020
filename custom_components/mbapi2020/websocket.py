@@ -47,6 +47,9 @@ STATE_CONNECTED = "connected"
 STATE_RECONNECTING = "reconnecting"
 INITIATE_RELOGIN_AFTER_429 = True
 MAX_RELOGIN_ATTEMPTS = 3
+# hass.data key of the 429 limits per config entry. Not inside hass.data[DOMAIN], which
+# maps the entry ids to coordinators, and never cleared: a reload must not reset the limits.
+DATA_BLOCK_LIMITS = f"{DOMAIN}_block_limits"
 
 LOGGER = logging.getLogger(__name__)
 
@@ -131,16 +134,39 @@ class Websocket:
         self._queue_task: asyncio.Task = None
         self._websocket_task: asyncio.Task = None
         self._shutdown_task: asyncio.Task | None = None
-        self._relogin_429_attempts: int = 0
+        self._block_limits: dict[str, float | None] = self._get_block_limits()
         self._async_stop_call_count: int = 0
         self._connect_internal_active_count: int = 0
         self._blocked_since_time: float | None = None
-        self._last_backup_reload_time: float | None = None
         # Set by async_unload_entry to prevent dangling tasks (e.g. _graceful_shutdown_and_optionally_reconnect)
         # from re-arming watchdogs after the integration has been unloaded.
         self._unloaded: bool = False
         # End of the daily websocket pause (ws_pause.py); no handshake may happen before it.
         self.paused_until: datetime | None = None
+
+    def _get_block_limits(self) -> dict[str, float | None]:
+        """Return the 429 limits of the config entry, shared by all its websocket instances."""
+        limits: dict[str, float | None] = {"relogin_attempts": 0, "last_backup_reload": None}
+        config_entry = getattr(self.oauth, "_config_entry", None)
+        if config_entry is None:
+            return limits
+        return self._hass.data.setdefault(DATA_BLOCK_LIMITS, {}).setdefault(config_entry.entry_id, limits)
+
+    @property
+    def _relogin_429_attempts(self) -> int:
+        return self._block_limits["relogin_attempts"]
+
+    @_relogin_429_attempts.setter
+    def _relogin_429_attempts(self, value: int) -> None:
+        self._block_limits["relogin_attempts"] = value
+
+    @property
+    def _last_backup_reload_time(self) -> float | None:
+        return self._block_limits["last_backup_reload"]
+
+    @_last_backup_reload_time.setter
+    def _last_backup_reload_time(self, value: float | None) -> None:
+        self._block_limits["last_backup_reload"] = value
 
     @property
     def is_paused(self) -> bool:
@@ -513,6 +539,8 @@ class Websocket:
 
                 if "429" in str(error.code):
                     self.account_blocked = True
+                    # Set by any earlier reconnect; only a message after this block may end it
+                    self.ws_connect_retry_counter_reseted = False
                     # Setze Zeitstempel für Backup-Reload
                     if self._blocked_since_time is None:
                         self._blocked_since_time = time.time()
