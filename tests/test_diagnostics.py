@@ -25,6 +25,18 @@ def _diagnostics_for(car: Car) -> dict:
     return asyncio.run(async_get_config_entry_diagnostics(hass, entry))
 
 
+def test_excluded_cars_option_is_redacted() -> None:
+    """The excluded_cars option holds whole VINs of cars that are not in the report otherwise."""
+    options = {"excluded_cars": SYNTH_VIN, "save_files": False}
+    entry = SimpleNamespace(entry_id="entry", as_dict=lambda: {"options": options}, options=options, data={})
+    hass = SimpleNamespace(data={DOMAIN: {"entry": SimpleNamespace(client=SimpleNamespace(cars={}))}})
+
+    report = asyncio.run(async_get_config_entry_diagnostics(hass, entry))
+
+    assert SYNTH_VIN not in str(report)
+    assert report["entry"]["options"]["save_files"] is False
+
+
 def test_sensor_entity_ids_keep_their_key_with_the_vin_masked() -> None:
     """Entity IDs embed the lower-cased VIN; it must be masked, the list kept."""
     car = Car(SYNTH_VIN)

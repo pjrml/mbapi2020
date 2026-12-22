@@ -33,3 +33,33 @@ def test_a_failed_request_is_logged_with_a_masked_vin(
 
     assert SYNTH_VIN not in caplog.text
     assert f"/v1/vehicle/{MASKED_VIN}/capabilities - 429" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("first", "error"),
+    [("GOTO_SOMETHING_NEW", MBAuthError), ("GOTO_LOGIN_LEGAL_TEXTS", MBLegalTermsError)],
+)
+def test_an_unexpected_login_result_is_reported_without_its_token(
+    first: str, error: type[Exception], caplog: pytest.LogCaptureFixture
+) -> None:
+    """The error names the result and the keys, never the pre-login token next to them."""
+    oauth = Oauth(MagicMock(), MagicMock(), REGION_EUROPE, None, MagicMock())
+    oauth._get_authorization_resume = AsyncMock(return_value="/resume")  # noqa: SLF001
+    oauth._send_user_agent_info = AsyncMock()  # noqa: SLF001
+    oauth._submit_username = AsyncMock()  # noqa: SLF001
+    oauth._submit_password = AsyncMock(return_value={"result": first, "token": "secret-token"})  # noqa: SLF001
+    oauth._submit_legal_consent = AsyncMock(  # noqa: SLF001
+        return_value={"result": "GOTO_ELSEWHERE", "token": "secret-token"}
+    )
+
+    with (
+        patch("custom_components.mbapi2020.oauth.async_create_clientsession"),
+        patch("custom_components.mbapi2020.oauth.aiohttp.CookieJar"),
+        caplog.at_level(logging.DEBUG),
+        pytest.raises(error, match="GOTO_") as raised,
+    ):
+        asyncio.run(oauth.async_login_new("test@example.invalid", "test-password"))
+
+    assert "secret-token" not in str(raised.value)
+    assert "secret-token" not in caplog.text
+    assert "'token'" in str(raised.value)

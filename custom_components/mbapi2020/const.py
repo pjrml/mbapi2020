@@ -119,6 +119,7 @@ JSON_EXPORT_IGNORED_KEYS = (
     "title",
     "device_guid",
     "deviceGuid",
+    CONF_EXCLUDED_CARS,
 )
 
 

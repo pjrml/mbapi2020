@@ -166,11 +166,11 @@ class Oauth:
                     pre_login_data = await self._submit_legal_consent(home_ountry, consent_country)
                     if pre_login_data.get("result", "") != "RESUME2OIDCP":
                         raise MBLegalTermsError(  # noqa: TRY301 - inline keeps the login flow readable
-                            f"Problem accepting legal terms during login. {pre_login_data}"
+                            f"Problem accepting legal terms during login. {self._describe_login_result(pre_login_data)}"
                         )
                 else:
                     raise MBAuthError(  # noqa: TRY301 - inline keeps the login flow readable
-                        f"Unexpected login result: {pre_login_data}"
+                        f"Unexpected login result: {self._describe_login_result(pre_login_data)}"
                     )
 
             # Step 5: Resume authorization and get code
@@ -195,6 +195,11 @@ class Oauth:
         else:
             _LOGGER.info("OAuth2 login successful")
             return token_info
+
+    @staticmethod
+    def _describe_login_result(pre_login_data: dict[str, Any]) -> str:
+        """Return the result and the keys of a login answer; the values can hold a pre-login token."""
+        return f"{pre_login_data.get('result')} (keys: {sorted(pre_login_data)})"
 
     def _get_mobile_safari_headers(
         self,
