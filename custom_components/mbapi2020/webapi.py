@@ -16,6 +16,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import (
+    READ_ONLY,
+    READ_ONLY_ERROR,
     REGION_CHINA,
     RIS_OS_VERSION,
     SYSTEM_PROXY,
@@ -26,7 +28,7 @@ from .const import (
     WIDGET_ANDROID_OS_VERSION,
     WIDGET_VEHICLEATTRIBUTES_USECASE,
 )
-from .errors import MBAuthError
+from .errors import MbapiError, MBAuthError
 from .helper import LogHelper as loghelper, UrlHelper as helper
 from .oauth import Oauth
 from .proto import vehicle_events_pb2
@@ -204,6 +206,8 @@ class WebApi:
         street: str,
     ):
         """Send route to car associated by vin."""
+        if READ_ONLY:
+            raise MbapiError(READ_ONLY_ERROR)
         data = {
             "routeTitle": title,
             "routeType": "singlePOI",

@@ -37,6 +37,13 @@ MERCEDESME_COMPONENTS = [
     Platform.SWITCH,
 ]
 
+# chezmoi fork: this installation only reads. No command platform and no service is set
+# up, and the two routes a command could take to the car raise an error.
+READ_ONLY = True
+READ_ONLY_ERROR = "This build of the integration is read-only: commands to the car are switched off."
+if READ_ONLY:
+    MERCEDESME_COMPONENTS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.DEVICE_TRACKER]
+
 REGION_EUROPE = "Europe"
 REGION_NORAM = "North America"
 REGION_APAC = "Asia-Pacific"

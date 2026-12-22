@@ -70,8 +70,8 @@ def _attach_test_hooks(entity: MercedesMeNumber) -> tuple[MagicMock, list[object
 
 
 def test_number_platform_metadata() -> None:
-    """Platform.NUMBER is registered and max_soc has translation and icon entries."""
-    assert Platform.NUMBER in MERCEDESME_COMPONENTS
+    """max_soc has translation and icon entries; the read-only fork does not load the platform."""
+    assert Platform.NUMBER not in MERCEDESME_COMPONENTS
     en = json.loads((COMPONENT / "translations" / "en.json").read_text(encoding="utf-8"))
     icons = json.loads((COMPONENT / "icons.json").read_text(encoding="utf-8"))
     assert en["entity"]["number"]["max_soc"]["name"] == "Target state of charge"

@@ -64,6 +64,8 @@ from .const import (
     DEFAULT_CACHE_PATH,
     DEFAULT_DOWNLOAD_PATH,
     DEFAULT_SOCKET_MIN_RETRY,
+    READ_ONLY,
+    READ_ONLY_ERROR,
     SIGPOS_HORN_TYPES,
 )
 from .errors import MbapiError, MBAuthError
@@ -3516,6 +3518,8 @@ class Client:
 
     async def execute_car_command(self, message):
         """Execute a car command."""
+        if READ_ONLY:
+            raise MbapiError(READ_ONLY_ERROR)
         LOGGER.debug("execute_car_command - ws-connection: %s", self.websocket.connection_state)
         await self.websocket.call(message.SerializeToString(), car_command=True)
 

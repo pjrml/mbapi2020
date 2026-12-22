@@ -23,6 +23,7 @@ from custom_components.mbapi2020.const import (
     LOGGER,
     LOGIN_BASE_URI,
     MERCEDESME_COMPONENTS,
+    READ_ONLY,
     STATE_CONFIRMATION_DURATION,
     UNITS,
     SensorConfigFields as scf,
@@ -65,7 +66,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Set up MBAPI2020."""
     LOGGER.debug("Start async_setup - Initializing services.")
     hass.data.setdefault(DOMAIN, {})
-    setup_services(hass)
+    if not READ_ONLY:
+        setup_services(hass)
 
     return True
 
