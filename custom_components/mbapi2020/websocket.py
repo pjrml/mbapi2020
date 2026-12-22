@@ -39,6 +39,10 @@ DEFAULT_WATCHDOG_TIMEOUT_CARCOMMAND = 180
 INITIAL_WATCHDOG_TIMEOUT = 30
 PING_WATCHDOG_TIMEOUT = 32
 RECONNECT_WATCHDOG_TIMEOUT = 60
+RECONNECT_DELAY = 10
+RECONNECT_DELAY_MAX = 120
+# A connection that lasted this long resets the reconnect delay
+STABLE_CONNECTION_SECONDS = 60
 STATE_CONNECTED = "connected"
 STATE_RECONNECTING = "reconnecting"
 INITIATE_RELOGIN_AFTER_429 = True
@@ -469,7 +473,7 @@ class Websocket:
         self._LOGGER.debug("Queue handler stopped")
 
     async def _start_websocket_handler(self, session: ClientSession):
-        retry_in: int = 10
+        retry_in: int = RECONNECT_DELAY
 
         self._LOGGER.debug(
             "_start_websocket_handler (is_stopping: %s, session.closed: %s)",
@@ -480,6 +484,7 @@ class Websocket:
         while not self.is_stopping and not session.closed:
             try:
                 await self.component_reload_watcher.trigger()
+                connect_time = time.monotonic()
                 await self._websocket_handler(session)
             except client_exceptions.ClientConnectionError as cce:  # noqa: PERF203
                 self._LOGGER.error("Could not connect: %s, retry in %s seconds...", cce, retry_in)
@@ -547,6 +552,22 @@ class Websocket:
                 await asyncio.sleep(retry_in)
                 retry_in = retry_in * 2 if retry_in < 120 else 120
                 self.ws_connect_retry_counter += 1
+            else:
+                if self.is_stopping:
+                    break
+                # The server closed the connection. Wait like after an error: a server that accepts and
+                # closes at once would otherwise get one handshake after the other.
+                if time.monotonic() - connect_time >= STABLE_CONNECTION_SECONDS:
+                    retry_in = RECONNECT_DELAY
+                self._LOGGER.info("Connection closed by the server, reconnect in %s seconds...", retry_in)
+                self.connection_state = STATE_RECONNECTING
+                # Keeps call() from opening a second connection for an acknowledgement still in the queue
+                self.is_connecting = True
+                # Nothing left to watch; an expiring watchdog would cancel this wait and its growing delay
+                self._watchdog.cancel(graceful=True)
+                self._pingwatchdog.cancel(graceful=True)
+                await asyncio.sleep(retry_in)
+                retry_in = min(retry_in * 2, RECONNECT_DELAY_MAX)
 
     def _stop_for_reauth(self) -> None:
         """End the connection loops, disarm everything that would reconnect and start the reauth flow."""

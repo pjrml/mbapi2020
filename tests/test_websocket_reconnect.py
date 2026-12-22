@@ -80,3 +80,61 @@ def test_concurrent_connect_is_still_refused(monkeypatch: pytest.MonkeyPatch) ->
 
     assert calls == 1
     assert socket.is_connecting is False
+
+
+def run_closed_connections(monkeypatch: pytest.MonkeyPatch, lifetimes: list[float]) -> tuple[Websocket, list[float]]:
+    """Let the server close one connection after each lifetime; return the socket and the waits in between."""
+    clock = 0.0
+    waits: list[float] = []
+    remaining = list(lifetimes)
+
+    async def connection(_session) -> None:
+        nonlocal clock
+        if not remaining:
+            socket.is_stopping = True  # an intentional close sets this before the handler returns
+            return
+        socket.is_connecting = False
+        socket.connection_state = websocket_module.STATE_CONNECTED
+        clock += remaining.pop(0)
+
+    async def sleep(seconds: float) -> None:
+        nonlocal clock
+        # A leftover acknowledgement must not open a second connection during the wait
+        assert socket.is_connecting is True
+        assert socket.connection_state == websocket_module.STATE_RECONNECTING
+        waits.append(seconds)
+        clock += seconds
+
+    socket = make_socket(monkeypatch, None)
+    del socket._start_websocket_handler  # noqa: SLF001 - the real one is under test
+    socket._websocket_handler = connection  # noqa: SLF001
+    socket._watchdog = MagicMock()  # noqa: SLF001
+    socket._pingwatchdog = MagicMock()  # noqa: SLF001
+    socket.component_reload_watcher = MagicMock(trigger=AsyncMock())
+    monkeypatch.setattr(websocket_module.asyncio, "sleep", sleep)
+    monkeypatch.setattr(websocket_module.time, "monotonic", lambda: clock)
+    asyncio.run(socket._start_websocket_handler(SimpleNamespace(closed=False)))  # noqa: SLF001
+    return socket, waits
+
+
+def test_short_connections_back_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A server that accepts and closes at once gets ever slower reconnects, up to two minutes."""
+    socket, waits = run_closed_connections(monkeypatch, [1] * 6)
+
+    assert waits == [10, 20, 40, 80, 120, 120]
+    # The idle watchdog of the closed connection would end the wait early
+    assert socket._watchdog.cancel.call_count == 6  # noqa: SLF001
+
+
+def test_a_connection_that_lasted_resets_the_backoff(monkeypatch: pytest.MonkeyPatch) -> None:
+    """After a connection of a minute or more the wait is short again."""
+    _, waits = run_closed_connections(monkeypatch, [1, 1, 1, 3600, 3600, 1])
+
+    assert waits == [10, 20, 40, 10, 10, 20]
+
+
+def test_an_intentional_close_does_not_wait(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The watchdog, the pause and the unload stop the socket first, so the loop just ends."""
+    _, waits = run_closed_connections(monkeypatch, [])
+
+    assert waits == []
