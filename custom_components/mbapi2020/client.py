@@ -3687,7 +3687,12 @@ class Client:
 
             LOGGER.debug("start get_car_geofencing_violations: %s", loghelper.Mask_VIN(vin))
             geofencing_violotions = await self.webapi.get_car_geofencing_violations(car.finorvin)
-            if geofencing_violotions and len(geofencing_violotions) > 0:
+            # An error answer arrives as its body, a dict
+            if (
+                isinstance(geofencing_violotions, list)
+                and geofencing_violotions
+                and isinstance(geofencing_violotions[-1], dict)
+            ):
                 car.geofence_events.last_event_type = CarAttribute(
                     geofencing_violotions[-1].get("type"),
                     "VALID",
@@ -3699,7 +3704,7 @@ class Client:
                     geofencing_violotions[-1].get("time"),
                 )
                 car.geofence_events.last_event_zone = CarAttribute(
-                    geofencing_violotions[-1].get("snapshot").get("name"),
+                    (geofencing_violotions[-1].get("snapshot") or {}).get("name"),
                     "VALID",
                     geofencing_violotions[-1].get("time"),
                 )

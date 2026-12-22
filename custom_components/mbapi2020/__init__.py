@@ -258,12 +258,44 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry):
         raise ConfigEntryNotReady from err
 
     try:
+        await _finish_setup(coordinator)
+    except BaseException:
+        await _stop_after_failed_setup(coordinator)
+        raise
+
+    return True
+
+
+async def _stop_after_failed_setup(coordinator: MBAPI2020DataUpdateCoordinator) -> None:
+    """Stop what the setup started; Home Assistant does not unload an entry whose setup failed."""
+    if coordinator.ws_pause is not None:
+        coordinator.ws_pause.async_stop()
+    coordinator.client._cancel_dataload_complete_fallback()
+    websocket = coordinator.client.websocket
+    websocket._unloaded = True
+    websocket.component_reload_watcher.cancel()
+    if websocket.ha_stop_handler:
+        websocket.ha_stop_handler()
+        websocket.ha_stop_handler = None
+    await websocket.async_stop()
+
+
+async def _finish_setup(coordinator: MBAPI2020DataUpdateCoordinator) -> None:
+    """Wait for the first data of the cars, then create the entities."""
+    try:
         async with asyncio.timeout(INITIAL_DATALOAD_TIMEOUT):
             await coordinator.dataload_complete.wait()
     except TimeoutError:
         # No full data set for every car in time: fill in what REST offers. Missing
         # sensors are created once the websocket delivers their data.
-        await asyncio.gather(*(coordinator.client.update_poll_states(vin) for vin in coordinator.client.cars))
+        results = await asyncio.gather(
+            *(coordinator.client.update_poll_states(vin) for vin in coordinator.client.cars), return_exceptions=True
+        )
+        for error in results:
+            if isinstance(error, ConfigEntryAuthFailed):
+                raise error
+            if error is not None:
+                LOGGER.warning("Loading a car over REST failed, waiting for the websocket: %r", error)
         if coordinator.client.websocket.account_blocked:
             LOGGER.warning("Account is blocked. Reload will happen after unblock at midnight (GMT).")
         else:
@@ -275,8 +307,6 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry):
     # Forward inside the entry setup, so Home Assistant waits for the platforms here.
     coordinator.setup_in_progress = False
     await coordinator.async_forward_platforms()
-
-    return True
 
 
 async def config_entry_update_listener(hass: HomeAssistant, config_entry: ConfigEntry) -> None:
