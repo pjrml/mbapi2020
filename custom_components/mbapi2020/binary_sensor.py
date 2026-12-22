@@ -109,6 +109,10 @@ class MercedesMEBinarySensor(MercedesMeEntity, BinarySensorEntity, RestoreEntity
     def is_on(self):
         """Return the state of the binary sensor."""
 
+        if self.device_retrieval_status() != "VALID":
+            # The value is a placeholder then (0), not a reading
+            return None
+
         if self._state is None:
             # Read directly instead of calling self.update(), because update() calls
             # async_write_ha_state() and recurses infinitely when CarAttribute.value is None.

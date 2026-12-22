@@ -110,6 +110,9 @@ class MercedesMELock(MercedesMeEntity, LockEntity, RestoreEntity):
     def is_locked(self):
         """Return true if device is locked."""
 
+        if self.device_retrieval_status() != "VALID":
+            return None
+
         value = self._get_car_value(self._feature_name, self._object_name, self._attrib_name, None)
         if value is None:
             return None

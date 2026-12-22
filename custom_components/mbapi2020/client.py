@@ -1689,6 +1689,7 @@ class Client:
         # Check individual window statuses
         window_statuses = []
         latest_timestamp = 0
+        all_valid = True
 
         for attr_name in main_window_attrs:
             if attr_name in car_data["attributes"]:
@@ -1704,7 +1705,9 @@ class Client:
                     pass
 
                 # Add to window statuses if value is available
-                if value is not None:
+                if attr_data.get("status", "VALID") != "VALID":
+                    all_valid = False
+                elif value is not None:
                     window_statuses.append(value)
 
         # Calculate overall status based on individual windows
@@ -1730,7 +1733,8 @@ class Client:
         car_data["attributes"]["windowStatusOverall"] = {
             "timestamp": str(latest_timestamp) if latest_timestamp > 0 else "0",
             "bool_value": overall_value == "CLOSED",
-            "status": "VALID",  # Use same status as other synthetic attributes
+            # One open window is enough for open, but closed needs a valid reading of every window
+            "status": "VALID" if all_valid or overall_value == "OPEN" else "NOT_RECEIVED",
             "timestamp_in_ms": str(latest_timestamp * 1000 + 223),
         }
 
